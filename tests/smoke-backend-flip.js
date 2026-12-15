@@ -22,7 +22,7 @@ const FLIP_FILE = path.join(FLIP_DIR, 'backend-events.jsonl');
 
 const llm = http.createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
-    const group = JSON.parse(b || '{}').group || 'qwen38-flash-next';
+    const group = JSON.parse(b || '{}').group || 'local-flash';
     res.writeHead(200, { 'content-type': 'application/json',
       'x-litellm-model-group': group, 'x-litellm-attempted-fallbacks': group.startsWith('alibaba-') ? '1' : '0' });
     res.end(JSON.stringify({ who: 'llm', ok: true }));
@@ -46,7 +46,7 @@ function post(bodyObj, extraHeaders = {}) {
 let fails = 0, checks = 0;
 function check(name, cond, extra) { checks++; if (!cond) { fails++; console.log(`FAIL ${name}`, extra !== undefined ? JSON.stringify(extra) : ''); } else console.log(`ok   ${name}`); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const msg = (group) => ({ model: 'qwen38-flash-next', max_tokens: 10, group, messages: [{ role: 'user', content: 'hola' }] });
+const msg = (group) => ({ model: 'local-flash', max_tokens: 10, group, messages: [{ role: 'user', content: 'hola' }] });
 const SID = { 'x-claude-code-session-id': 'sid-flip-1' };
 const events = () => fs.existsSync(FLIP_FILE)
   ? fs.readFileSync(FLIP_FILE, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
@@ -69,10 +69,10 @@ const events = () => fs.existsSync(FLIP_FILE)
 
   try {
     // linea de base: primera peticion en local => sin evento
-    await post(msg('qwen38-flash-next'), SID); await sleep(150);
+    await post(msg('local-flash'), SID); await sleep(150);
     check('primer avistamiento no emite evento', events().length === 0, events());
     // repeticion local => sin evento
-    await post(msg('qwen38-flash-next'), SID); await sleep(150);
+    await post(msg('local-flash'), SID); await sleep(150);
     check('repeticion local no emite evento', events().length === 0, events());
     // flip a alibaba
     await post(msg('alibaba-q38-flash'), SID); await sleep(150);
@@ -80,7 +80,7 @@ const events = () => fs.existsSync(FLIP_FILE)
     check('flip local->alibaba emite evento', ev.length === 1 && ev[0].from === 'local' && ev[0].to === 'alibaba'
       && ev[0].group === 'alibaba-q38-flash' && ev[0].fallbacks === 1 && ev[0].sid === 'sid-flip-1', ev);
     // recuperacion
-    await post(msg('qwen38-flash-next'), SID); await sleep(150);
+    await post(msg('local-flash'), SID); await sleep(150);
     ev = events();
     check('flip alibaba->local (recuperacion)', ev.length === 2 && ev[1].from === 'alibaba' && ev[1].to === 'local', ev);
     // otra sesion no contamina la primera
@@ -88,7 +88,7 @@ const events = () => fs.existsSync(FLIP_FILE)
     ev = events();
     check('sesion distinta tiene su propia linea de base (sin evento)', ev.length === 2, ev);
     // sin sid => sin evento
-    await post(msg('qwen38-flash-next')); await sleep(150);
+    await post(msg('local-flash')); await sleep(150);
     check('peticion sin session-id no emite', events().length === 2, events());
     check('el journal tiene la linea flip', out.join('').includes('flip local -> alibaba'), out.join(''));
   } catch (e) {

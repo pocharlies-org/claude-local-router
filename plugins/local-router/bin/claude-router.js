@@ -9,7 +9,7 @@
 //
 // Solo escucha en 127.0.0.1. Sin dependencias. Config por entorno:
 //   CLAUDE_ROUTER_PORT       (18791)
-//   CLAUDE_ROUTER_LOCAL_RE   ('^(qwen|tooling|or-|alibaba-|q38-|litellm/|gpt-)', case-insensitive)
+//   CLAUDE_ROUTER_LOCAL_RE   ('^(qwen|local-|tooling|or-|alibaba-|q38-|litellm/|gpt-)', case-insensitive)
 //                            `q38-` son los nombres VIEJOS de la matriz de chat
 //                            (OWU-50), hoy puente con caducidad ~27-09 en LiteLLM;
 //                            los nuevos (`qwen38-off`, `qwen38-u-off`) caen ya en
@@ -58,7 +58,7 @@
 //                            sin campo en la config manda el entorno:
 //   CLAUDE_ROUTER_CLAUDE_GATE                ('off' | 'rewrite' | 'block'; default 'off')
 //   CLAUDE_ROUTER_CLAUDE_GATE_ALLOW          ('claude-opus-5-5,claude-opus-5')
-//   CLAUDE_ROUTER_CLAUDE_GATE_TARGET         ('qwen38-flash-next') destino de la reescritura
+//   CLAUDE_ROUTER_CLAUDE_GATE_TARGET         ('local-flash') destino de la reescritura
 //   CLAUDE_ROUTER_CLAUDE_GATE_MAX_TOKENS     (32000) tope del destino (0 = no tocar)
 //                            Solo peticiones de la compania (x-claude-class) que gastan
 //                            (POST /v1/messages). Fail-safe: modo desconocido o config
@@ -82,7 +82,7 @@
 const http = require('http'), https = require('https'), fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 
 const PORT = Number(process.env.CLAUDE_ROUTER_PORT || 18791);
-const LOCAL_RE = new RegExp(process.env.CLAUDE_ROUTER_LOCAL_RE || '^(qwen|tooling|or-|alibaba-|q38-|litellm/|gpt-)', 'i');
+const LOCAL_RE = new RegExp(process.env.CLAUDE_ROUTER_LOCAL_RE || '^(qwen|local-|tooling|or-|alibaba-|q38-|litellm/|gpt-)', 'i');
 const ENV_FILE = process.env.CLAUDE_ROUTER_ENV_FILE || path.join(os.homedir(), '.config', 'claude-local', 'env');
 const ANTHROPIC = new URL(process.env.CLAUDE_ROUTER_ANTHROPIC_URL || 'https://api.anthropic.com');
 
@@ -137,7 +137,7 @@ const stats = { started: new Date().toISOString(), anthropic: 0, litellm: 0, err
 // El router decide claude-vs-litellm; el hook de LiteLLM decide local-vs-alibaba. Aqui
 // SOLO se consulta el plan de la sesion cuando el modelo pedido es LOCAL: opus/fable son
 // passthrough y nunca consultan el mapa (mandato 8 del arquitecto). Plan = claude =>
-// Anthropic con el modelo del plan (la sesion local pide qwen38-flash-next, que Anthropic
+// Anthropic con el modelo del plan (la sesion local pide local-flash, que Anthropic
 // no conoce: hay que reescribir el modelo, meter la beta de ventana y topar max_tokens —
 // el destino trae SU ventana y SU tope, leccion del desvio por cuota retirado el 17-09).
 // Fail-safe: config inalcanzable o vieja => null => sin desvio, comportamiento actual.
@@ -245,7 +245,7 @@ function rejectCompanyClaude(res, model) {
 const GATE_MODE = (process.env.CLAUDE_ROUTER_CLAUDE_GATE || 'off').toLowerCase();
 const GATE_ALLOW = (process.env.CLAUDE_ROUTER_CLAUDE_GATE_ALLOW || 'claude-opus-5-5,claude-opus-5')
   .split(',').map((x) => x.trim()).filter(Boolean);
-const GATE_TARGET = process.env.CLAUDE_ROUTER_CLAUDE_GATE_TARGET || 'qwen38-flash-next';
+const GATE_TARGET = process.env.CLAUDE_ROUTER_CLAUDE_GATE_TARGET || 'local-flash';
 const GATE_MAX_TOKENS = Number(process.env.CLAUDE_ROUTER_CLAUDE_GATE_MAX_TOKENS ?? 32000);
 const GATE_MODES = ['off', 'rewrite', 'block'];
 
@@ -341,7 +341,7 @@ function blockMixed(res, model, hits) {
     `BLOQUEADO por claude-router: esta sesion arrastra historial del modelo LOCAL y no puede ir a NINGUN ` +
     `modelo de Anthropic. Opus NO esta caido ni sin cuota, y el fallback a Sonnet falla por lo mismo. ` +
     `Limpia la sesion con la skill \`${CLEAN_SKILL}\` y sigue en Opus, ` +
-    `o vuelve al modelo local (/model qwen38-flash-next). ` +
+    `o vuelve al modelo local (/model local-flash). ` +
     `Causa: los tool_use de LiteLLM llevan claves que la API de Anthropic rechaza con ` +
     `400 "Extra inputs are not permitted", y el fallback a Sonnet reenvia el mismo bloque y falla igual. ` +
     `Bloques: ${hits.join(', ')}${hits.length >= MAX_HITS ? ' (+mas)' : ''}. ` +
@@ -774,7 +774,9 @@ const server = http.createServer((req, res) => {
       // lo promete `qwen38-flash-next` / `-uncensored`. Los nombres viejos siguen
       // alcanzables (LOCAL_RE enruta `q38-`, y LiteLLM los resuelve por puente
       // hasta su caducidad ~27-09); lo que no se publica es la fila.
-      || 'qwen38-flash-next,qwen38-flash-next-uncensored,tooling,alibaba-q38-flash,alibaba-q38-max,'
+      // INFRA-1798: el residente se pide como `local-flash` / `-uncensored` (alias de
+      // LiteLLM); el nombre concreto sigue en la lista para las sesiones vivas que lo fijan.
+      || 'local-flash,local-flash-uncensored,qwen38-flash-next,qwen38-flash-next-uncensored,tooling,alibaba-q38-flash,alibaba-q38-max,'
         + 'qwen38-off,qwen38-u-off,'
         // DGX-1053: los GPT de la cuenta ChatGPT Plus de Dani (alias `gpt-*` de LiteLLM).
         + 'gpt-6.1-sol,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna')
