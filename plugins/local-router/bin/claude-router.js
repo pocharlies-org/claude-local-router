@@ -12,8 +12,8 @@
 //   CLAUDE_ROUTER_LOCAL_RE   ('^(qwen|local-|tooling|or-|alibaba-|q38-|litellm/|gpt-)', case-insensitive)
 //                            `q38-` son los nombres VIEJOS de la matriz de chat
 //                            (OWU-50), hoy puente con caducidad ~27-09 en LiteLLM;
-//                            los nuevos (`qwen38-off`, `qwen38-u-off`) caen ya en
-//                            la rama `qwen`. Sin rama para `q38-`, una sesion
+//                            los nuevos (`qwen38-flash-next`, `qwen38-flash-next-uncensored`)
+//                            caen ya en la rama `qwen`. Sin rama para `q38-`, una sesion
 //                            fijada al nombre viejo se va a Anthropic y el CLI
 //                            corta con 404 (medido el 21-09).
 //   CLAUDE_ROUTER_MODELS     lista de /v1/models (default: el set desplegado en el x86,
@@ -768,16 +768,16 @@ const server = http.createServer((req, res) => {
     const ids = (process.env.CLAUDE_ROUTER_MODELS
       // Default = el set que la unidad systemd del x86 ya pinneaba por entorno
       // (drift reconciliado, INFRA-208): instalar desde main reproduce lo desplegado
-      // sin depender del env de la unidad. De la matriz de chat de OWU-50 solo
-      // entran los dos `off` (`qwen38-off`, `qwen38-u-off`, renombrados 22-09):
-      // los dos `-think` murieron — el nivel es parametro, y pensar en `low` ya
-      // lo promete `qwen38-flash-next` / `-uncensored`. Los nombres viejos siguen
+      // sin depender del env de la unidad. De la matriz de chat de OWU-50 no entra
+      // ninguno: los dos `-think` murieron — el nivel es parametro, y pensar en `low` ya
+      // lo promete `qwen38-flash-next` / `-uncensored` — y los dos `off` (renombrados
+      // 22-09) se retiraron en INFRA-1798: sin pensar es `local-flash` / `-uncensored`
+      // con `reasoning_effort: none` en la peticion. Los nombres viejos siguen
       // alcanzables (LOCAL_RE enruta `q38-`, y LiteLLM los resuelve por puente
       // hasta su caducidad ~27-09); lo que no se publica es la fila.
       // INFRA-1798: el residente se pide como `local-flash` / `-uncensored` (alias de
       // LiteLLM); el nombre concreto sigue en la lista para las sesiones vivas que lo fijan.
       || 'local-flash,local-flash-uncensored,qwen38-flash-next,qwen38-flash-next-uncensored,tooling,alibaba-q38-flash,alibaba-q38-max,'
-        + 'qwen38-off,qwen38-u-off,'
         // DGX-1053: los GPT de la cuenta ChatGPT Plus de Dani (alias `gpt-*` de LiteLLM).
         + 'gpt-6.1-sol,gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna')
       .split(',').map((s) => s.trim()).filter(Boolean);
