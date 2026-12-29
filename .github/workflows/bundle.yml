@@ -16,7 +16,7 @@ on:
 
 jobs:
   bundle:
-    runs-on: arc-k8s
+    runs-on: arc-k8s-sauvage
     steps:
       - uses: actions/checkout@v4
         with:
